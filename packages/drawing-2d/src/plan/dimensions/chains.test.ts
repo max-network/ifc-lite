@@ -133,6 +133,14 @@ describe('buildPlanDimensions: facade chains', () => {
   it('builds nothing without fabric', () => {
     expect(plan([rect(0, 0, 1, 1, 0, 'IfcSlab')])).toEqual([]);
   });
+
+  it('dimensions adjacent unsymbolized doors once per body in a shared opening (#28)', () => {
+    const left = rect(3, 0.1, 3.2, 0.2, 0, 'IfcDoor');
+    const otherPiece = { ...rect(3.4, 0.1, 3.6, 0.2, 0, 'IfcDoor'), entityId: left.entityId };
+    const right = rect(3.6, 0.1, 4.2, 0.2, 0, 'IfcDoorStandardCase');
+    const chains = plan([...house(), left, otherPiece, right], [], { kinds: ['openings'] });
+    expect(lengths(chainOf(chains, 'openings', 'top'))).toEqual([3, 0.6, 0.6, 5.8]);
+  });
 });
 
 describe('buildPlanDimensions: interior chains', () => {

@@ -176,10 +176,7 @@ export class DXFExporter {
     const { flipX, flipY } = dxfSheetFlips(drawing.config.plane);
     const map = (p: Point2D): Point2D => coordinateTransform(flipX || flipY ? { x: flipX ? -p.x : p.x, y: flipY ? -p.y : p.y } : p);
 
-    // Layer per line category, DASHED linetype for the hidden layer only —
-    // matches how SVGExporter groups its <g> layers. Lines whose
-    // `visibility` is 'hidden' are routed onto the hidden layer regardless
-    // of category — see writeLine.
+    // As in SVG, writeLine routes hidden lines to the dashed layer regardless of category.
     const categoryLayers = new Map<LineCategory, string>();
     for (const [category, name] of Object.entries(CATEGORY_LAYER) as [LineCategory, string][]) {
       const linetype: DxfLinetype = category === 'hidden' ? 'DASHED' : 'CONTINUOUS';
@@ -204,11 +201,14 @@ export class DXFExporter {
       this.writeLine(writer, line, categoryLayers, map);
     }
 
-    // Door swings and window symbols that stand in for cut bodies (#10932), and stair arrows (#12694).
-    if (drawing.planSymbols?.length) {
-      const symbolLayer = writer.layer('IFC-SYMBOLS', '#000000');
-      for (const symbol of drawing.planSymbols) {
-        for (const { start, end } of symbol.lines) writer.addLine(map(start), map(end), symbolLayer);
+    for (const [items, name, color, linetype] of [
+      [drawing.planSymbols, 'IFC-SYMBOLS', '#000000', 'CONTINUOUS'],
+      [drawing.planRooms, 'IFC-ROOMS', '#555555', 'DASHED'],
+    ] as const) {
+      if (!items?.length) continue;
+      const layer = writer.layer(name, color, linetype);
+      for (const item of items) {
+        for (const { start, end } of item.lines) writer.addLine(map(start), map(end), layer);
       }
     }
 

@@ -5,7 +5,7 @@
 /** Dimension-chain metrics of one storey plan, measured from the drawing's own geometry. */
 
 import type { Drawing2D, Point2D } from '../../src/types.js';
-import { dimensionTextWidthMm, isPlanFabric, isPlanObstacle, linearDimensionGraphics, linearDimensionLength, type PlanDimensionChain } from '../../src/index.js';
+import { boundsCenter, boundsEmpty, boundsExtendPoint, dimensionTextWidthMm, isPlanFabric, isPlanObstacle, linearDimensionGraphics, linearDimensionLength, type PlanDimensionChain } from '../../src/index.js';
 
 export interface DimensionMetrics {
   sidesDimensioned: number;
@@ -111,11 +111,23 @@ export function measureDimensions(drawing: Drawing2D, storeyElements: ReadonlySe
   let dimensioned = 0;
   let worst = 0;
   const missing: string[] = [];
-  for (const symbol of drawing.planSymbols ?? []) {
-    if ((symbol.kind !== 'door' && symbol.kind !== 'window') || !storeyElements.has(symbol.entityId)) continue;
-    const points = symbol.lines.flatMap((l) => [l.start, l.end]);
+  // Measure jambs even when the model gives no swing. One door can have many cut pieces.
+  const bodies = new Map<number, Point2D[]>();
+  for (const cut of drawing.cutPolygons) {
+    if (!/^IfcDoor(StandardCase)?$/i.test(cut.ifcType)) continue;
+    const points = bodies.get(cut.entityId) ?? [];
+    points.push(...cut.polygon.outer);
+    bodies.set(cut.entityId, points);
+  }
+  const openings = (drawing.planSymbols ?? [])
+    .filter(s => s.kind === 'door' || s.kind === 'window')
+    .map(s => ({ entityId: s.entityId, kind: s.kind, centre: s.symbol.position, points: s.lines.flatMap(l => [l.start, l.end]) }));
+  for (const [entityId, points] of bodies) {
+    openings.push({ entityId, kind: 'door', centre: boundsCenter(points.reduce(boundsExtendPoint, boundsEmpty())), points });
+  }
+  for (const { entityId, kind, centre, points } of openings) {
+    if (!storeyElements.has(entityId)) continue;
     if (points.length === 0) continue;
-    const centre = symbol.symbol.position;
     const facade = axes.find((along) => {
       const across = { x: -along.y, y: along.x };
       const side = [across, { x: -across.x, y: -across.y }].find((dir) => leaves(centre, dir));
@@ -143,7 +155,7 @@ export function measureDimensions(drawing: Drawing2D, storeyElements: ReadonlySe
       dimensioned++;
       worst = Math.max(worst, best);
     } else {
-      missing.push(`${symbol.entityId}:${symbol.kind}:${Number.isFinite(best) ? Math.round(best * 1000) : 'no chain'}`);
+      missing.push(`${entityId}:${kind}:${Number.isFinite(best) ? Math.round(best * 1000) : 'no chain'}`);
     }
   }
 

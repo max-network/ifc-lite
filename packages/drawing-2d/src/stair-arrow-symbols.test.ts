@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import type { MeshData } from '@ifc-lite/geometry';
 import { generateFloorPlan } from './drawing-generator.js';
+import { generateStoreyPlan } from './plan/storey-plan.js';
 import { exportToSVG } from './svg-exporter.js';
 import { exportToDXF } from './dxf-exporter.js';
 import { box } from './drawing-stream.fixtures.test.js';
@@ -45,6 +46,16 @@ const params = (d: Drawing2D, id: number): StairArrowParameters => {
 };
 
 describe('plans draw the walking-line UP arrow of a stair flight (#12694)', () => {
+  it('limits storey arrows to selected flights without removing either body (#28)', async () => {
+    const meshes = [...flight(5, [0, 0, 0], 1, 0), ...flight(6, [0, 0, 5], 1, 0)];
+    const drawing = await generateStoreyPlan(meshes, {
+      storeyElevation: 0, storeyElements: new Set([5]), stairArrows: true, openingSymbols: false,
+    });
+    expect(arrows(drawing).map(s => s.entityId)).toEqual([5]);
+    for (const id of [5, 6]) expect(drawing.lines.some(line => line.entityId === id)).toBe(true);
+    expect(exportToSVG(drawing).match(/data-symbol="stair-arrow"/g)).toHaveLength(1);
+  });
+
   it.each([
     ['+X', 1, 0],
     ['-X', -1, 0],

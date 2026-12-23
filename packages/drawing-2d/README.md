@@ -61,9 +61,21 @@ const plan = await generateStoreyPlan(geometryResult.meshes, {
   storeyElevation: 0,
   storeyHeight: 2.7,
   frame: geometryResult.coordinateInfo,
+  stairArrows: true,
+  spaces: {},
 });
 const svg = exportToSVG(plan);
 ```
+
+Pass `openings` with the authored operation for each door, keyed by
+`makeEntityKey(modelIndex, expressId)`. Doors without a supported operation
+keep their body geometry. Only windows intersected by the cut get a symbol.
+`storeyElements` limits the symbols and room annotations while allowing
+nearby geometry to appear in projection.
+
+Custom renderers should draw boundaries from `plan.planRooms` and labels from
+`plan.planLabels`. Use the projection line weight for the `door`, `window` and
+`stair-arrow` entries of `plan.planSymbols`. Stair arrows are opt-in.
 
 ## Section cut
 

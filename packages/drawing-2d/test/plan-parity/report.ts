@@ -26,7 +26,7 @@ export function scoreGoals(m: PlanMetrics): GoalScore[] {
     { goal: '2 no type-library or non-fabric cuts', passed: m.typeLibraryItems === 0 && m.nonFabricPolygons === 0 ? 1 : 0, total: 1 },
     { goal: '2b rooms labelled', passed: m.spacesLabelled, total: m.spacesOnCut },
     { goal: '3 cut at storey + h in model coordinates', passed: m.cutAtModelHeight ? 1 : 0, total: 1 },
-    { goal: '4a door swings', passed: m.doorSymbols, total: m.doorsOnStorey },
+    { goal: '4a authored door symbols or unspecified door bodies', passed: m.doorSymbols + m.doorBodies, total: m.doorsOnStorey },
     { goal: '4b window symbols', passed: m.windowSymbols, total: m.windowsOnStorey },
     { goal: '5a cut walls hatched', passed: m.cutWallsHatched, total: m.wallsCut },
     { goal: '5b cut walls hatched by material', passed: m.wallsMaterialHatched, total: m.wallsCut },

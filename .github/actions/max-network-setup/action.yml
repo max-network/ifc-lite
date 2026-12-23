@@ -16,6 +16,23 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
 
+    # CI and publish both build from a fresh generation. Keep the checkout
+    # comparison while upstream still distributes the generated validators.
+    - name: Generate validators before building workspace packages
+      shell: bash
+      run: |
+        set -euo pipefail
+        out=packages/validate/src/generated
+        if [[ -d "$out" ]]; then
+          mv "$out" "$(mktemp -d)/checkout"
+        fi
+        pnpm generate
+        if ! git diff --quiet HEAD -- "$out" || [[ -n "$(git ls-files --others --exclude-standard -- "$out")" ]]; then
+          git status --short --untracked-files=all -- "$out"
+          echo "::error::Validator output differs from the checkout. Move $out outside the workspace, run 'pnpm generate' and review additions and deletions. See packages/validate/README.md."
+          exit 1
+        fi
+
     - name: Fetch the prebuilt wasm
       id: fetch-wasm
       shell: bash

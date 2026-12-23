@@ -18,6 +18,7 @@
     "dev:api": "zsh -lc 'set -a; source \"api/.env.local\"; set +a; PORT=3001 tsx scripts/dev-chat-api.ts'",
     "dev:bcf-test-server": "tsx scripts/dev-bcf-test-server.ts",
     "dev:embed": "pnpm build && pnpm --filter @ifc-lite/viewer-embed dev",
+    "generate": "turbo build --filter=@ifc-lite/codegen && pnpm --filter @ifc-lite/validate generate",
     "build": "turbo build",
     "build:e2e": "turbo build --filter=@ifc-lite/viewer",
     "build:embed": "pnpm --filter @ifc-lite/viewer-embed build",

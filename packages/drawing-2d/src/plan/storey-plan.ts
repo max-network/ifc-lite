@@ -9,14 +9,13 @@
  */
 
 import type { MeshData } from '@ifc-lite/geometry';
-import { makeEntityKey, type Drawing2D, type EntityKey, type Line2D, type ProfileEntry } from '../types.js';
+import type { Drawing2D, EntityKey, ProfileEntry, SectionPlaneConfig } from '../types.js';
 import { boundsExtendLine, boundsExtendPoint } from '../math.js';
 import { Drawing2DGenerator, createSectionConfig, type GeneratorOptions } from '../drawing-generator.js';
 import { PLAN_ELEMENT_FILTER, selectDrawableMeshes, type DrawingElementFilter } from './element-filter.js';
-import { DEFAULT_PLAN_CUT_HEIGHT, storeyCutElevation, type StoreyCutFrame } from './storey-frame.js';
-import { buildOpeningSymbols } from './opening-symbols.js';
+import { DEFAULT_PLAN_CUT_HEIGHT, storeyCutElevation, type StoreyCutFrame } from '../storey-cut.js';
 import { buildSpaceAnnotations } from './space-annotations.js';
-import type { PlanOpeningInfo, PlanSymbol } from '../symbols/opening-symbols.js';
+import { buildOpeningSymbols as openingSymbolsAtCut, generateWithPlanSymbols, type PlanOpeningInfo, type PlanSymbol } from '../symbols/opening-symbols.js';
 import type { PlanLabel, PlanRoomSymbol } from './plan-types.js';
 import { buildPlanDimensions, planDimensionGraphics } from './dimensions/chains.js';
 import type { PlanDimensionOptions } from './dimensions/types.js';
@@ -36,6 +35,8 @@ export interface StoreyPlanOptions {
   elementFilter?: DrawingElementFilter;
   /** Draw the storey's doors and windows as symbols instead of their bodies; the others keep their projection. Default true. */
   openingSymbols?: boolean;
+  /** Draw walking-line arrows on visible straight stair runs. Default false. */
+  stairArrows?: boolean;
   /** Operation type, width and host thickness per door/window, keyed by `makeEntityKey(modelIndex, expressId)`. */
   openings?: ReadonlyMap<EntityKey, PlanOpeningInfo>;
   /** The storey's element ids: symbols and labels are limited to them. Default: what crosses the cut. */
@@ -52,6 +53,21 @@ export interface StoreyPlanOptions {
 
 const MIN_BAND = 1e-3;
 
+function onStorey(meshes: readonly MeshData[], ids?: ReadonlySet<number>): readonly MeshData[] {
+  return ids ? meshes.filter(mesh => ids.has(mesh.expressId)) : meshes;
+}
+
+export interface OpeningSymbolOptions extends Pick<StoreyPlanOptions, 'openings' | 'storeyElements'> {
+  /** Render-frame Y of the cut, overriding the plane's position. */
+  cutY: number;
+  plane: SectionPlaneConfig;
+}
+
+/** Adapt the public storey API to the shared plan symbol generator. */
+export function buildOpeningSymbols(meshes: readonly MeshData[], options: OpeningSymbolOptions): PlanSymbol[] {
+  return openingSymbolsAtCut(onStorey(meshes, options.storeyElements), { ...options.plane, position: options.cutY }, options.openings);
+}
+
 /** Generate the floor plan of one storey. */
 export async function generateStoreyPlan(meshes: readonly MeshData[], options: StoreyPlanOptions): Promise<Drawing2D> {
   const cutHeight = options.cutHeight ?? DEFAULT_PLAN_CUT_HEIGHT;
@@ -67,18 +83,16 @@ export async function generateStoreyPlan(meshes: readonly MeshData[], options: S
 
   const filter = options.elementFilter ?? PLAN_ELEMENT_FILTER;
   const drawable = selectDrawableMeshes(meshes, filter);
-  const symbolize = options.openingSymbols ?? true;
-  const symbols: PlanSymbol[] = symbolize
-    ? buildOpeningSymbols(drawable, { cutY: position, plane: config.plane, openings: options.openings, storeyElements: options.storeyElements })
-    : [];
-  const symbolized = new Set(symbols.map((s) => makeEntityKey(s.modelIndex, s.entityId)));
-  const fabric = drawable.filter((m) => !symbolized.has(makeEntityKey(m.modelIndex ?? 0, m.expressId)));
-
   const generator = new Drawing2DGenerator();
   let drawing: Drawing2D;
   try {
     await generator.initialize();
-    drawing = await generator.generate(fabric, config, { useGPU: false, ...options.generator, elementFilter: filter }, options.profiles);
+    drawing = await generateWithPlanSymbols(
+      drawable, config,
+      { openingSymbols: options.openingSymbols ?? true, openings: options.openings, stairArrows: options.stairArrows },
+      fabric => generator.generate(fabric, config, { useGPU: false, ...options.generator, elementFilter: filter }, options.profiles),
+      onStorey(drawable, options.storeyElements),
+    );
   } finally {
     generator.dispose();
   }
@@ -92,15 +106,14 @@ export async function generateStoreyPlan(meshes: readonly MeshData[], options: S
     labels.push(...annotated.labels);
   }
 
-  const planDimensions = options.dimensions ? buildPlanDimensions({ ...drawing, planSymbols: symbols, planRooms: rooms, planLabels: labels }, options.dimensions) : [];
+  const planDimensions = options.dimensions ? buildPlanDimensions({ ...drawing, planRooms: rooms, planLabels: labels }, options.dimensions) : [];
 
   let bounds = drawing.bounds;
-  const symbolLines: Line2D[] = [...symbols, ...rooms].flatMap((s) => s.lines);
-  for (const line of symbolLines) bounds = boundsExtendLine(bounds, line);
+  for (const room of rooms) for (const line of room.lines) bounds = boundsExtendLine(bounds, line);
   for (const label of labels) bounds = boundsExtendPoint(bounds, label.position);
   for (const graphic of planDimensionGraphics(planDimensions, { paperScale: config.scale, format: options.dimensions?.format })) {
     for (const [start, end] of [...graphic.lines, ...graphic.ticks]) bounds = boundsExtendLine(bounds, { start, end });
     bounds = boundsExtendPoint(bounds, graphic.text.at);
   }
-  return { ...drawing, planSymbols: symbols, planRooms: rooms, planLabels: labels, planDimensions, bounds };
+  return { ...drawing, planSymbols: drawing.planSymbols ?? [], planRooms: rooms, planLabels: labels, planDimensions, bounds };
 }

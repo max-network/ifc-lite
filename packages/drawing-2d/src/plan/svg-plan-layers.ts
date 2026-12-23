@@ -5,33 +5,21 @@
 import type { Drawing2D } from '../types.js';
 import { transformPoint, type Transform2D } from '../svg-transform.js';
 import { entityIdAttr, escapeXml, svgNum } from '../xml-escape.js';
-import { getLineStyle } from '../styles.js';
-import type { PlanSymbolKind } from './plan-types.js';
 import { dimensionsToSvg } from '../dimensions/dimension-svg.js';
 import { planDimensionGraphics } from './dimensions/chains.js';
-
-/** Pen per symbol kind: door/window linework as thin projection, room boundaries as fine dashed. */
-const SYMBOL_PENS: Record<PlanSymbolKind, { weight: number; dash?: string; color: string }> = {
-  door: { weight: getLineStyle('projection').weight, color: '#000000' },
-  window: { weight: getLineStyle('projection').weight, color: '#000000' },
-  'stair-arrow': { weight: getLineStyle('projection').weight, color: '#000000' },
-  space: { weight: 0.13, dash: '1.5 0.75', color: '#555555' },
-};
 
 /** Paper height of room labels, mm. */
 const LABEL_HEIGHT_MM = 2.5;
 
-/** The plan symbol, label and dimension layers of `drawing`, empty when it carries none. */
+/** The room, label and dimension layers of `drawing`, empty when it carries none. */
 export function createPlanLayers(drawing: Drawing2D, transform: Transform2D, dimensions: { paperScale: number; format?: (metres: number) => string }): string {
   let svg = '';
-  const symbols = [...(drawing.planSymbols ?? []), ...(drawing.planRooms ?? [])];
-  if (symbols.length > 0) {
-    svg += '  <g id="plan-symbols" inkscape:label="Symbols" inkscape:groupmode="layer" fill="none">\n';
-    for (const symbol of symbols) {
-      const pen = SYMBOL_PENS[symbol.kind];
-      const dash = pen.dash ? ` stroke-dasharray="${pen.dash}"` : '';
-      svg += `    <g${entityIdAttr(symbol.entityId)} data-ifc-type="${escapeXml(symbol.ifcType)}" data-symbol="${symbol.kind}" stroke="${pen.color}" stroke-width="${pen.weight}" stroke-linecap="round"${dash}>\n`;
-      for (const { start, end } of symbol.lines) {
+  const rooms = drawing.planRooms ?? [];
+  if (rooms.length > 0) {
+    svg += '  <g id="plan-rooms" inkscape:label="Rooms" inkscape:groupmode="layer" fill="none" stroke="#555555" stroke-width="0.13" stroke-linecap="round" stroke-dasharray="1.5 0.75">\n';
+    for (const room of rooms) {
+      svg += `    <g${entityIdAttr(room.entityId)} data-ifc-type="${escapeXml(room.ifcType)}" data-symbol="space">\n`;
+      for (const { start, end } of room.lines) {
         const a = transformPoint(start, transform);
         const b = transformPoint(end, transform);
         svg += `      <line x1="${svgNum(a.x)}" y1="${svgNum(a.y)}" x2="${svgNum(b.x)}" y2="${svgNum(b.y)}"/>\n`;

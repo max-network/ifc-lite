@@ -125,13 +125,14 @@ describe.skipIf(!wasmAvailable)('floor plan parity on real models', () => {
     for (const row of sheetRows()) expect(row.cutAtModelHeight, `${row.fixture}/${row.storey}`).toBe(true);
   });
 
-  it('goal 4: draws one swing per door and a symbol per window of the storey', () => {
+  it('goal 4: draws authored door symbols, retains unspecified door bodies and frames every window (#28)', () => {
     for (const row of sheetRows()) {
-      expect(row.doorSymbols, `${row.fixture}/${row.storey}`).toBe(row.doorsOnStorey);
+      expect(row.doorSymbols + row.doorBodies, `${row.fixture}/${row.storey}`).toBe(row.doorsOnStorey);
       expect(row.windowSymbols, `${row.fixture}/${row.storey}`).toBe(row.windowsOnStorey);
     }
     const ground = sheetRows().find((r) => r.fixture === 'AC20-FZK-Haus' && r.storey === 'Erdgeschoss');
-    expect(ground?.doorsOnStorey).toBeGreaterThan(0);
+    // The entrance (#27013) and its IfcDoorType (#27350) both omit a usable operation.
+    expect(ground).toMatchObject({ doorsOnStorey: 5, doorSymbols: 4, doorBodies: 1 });
   });
 
   it('goal 5: hatches every cut wall, by material category where the model names one', () => {

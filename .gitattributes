@@ -27,8 +27,11 @@ tests/fixtures/appearance/**/*.pdf binary
 # These overrides on the playground samples are kept as defense-in-depth:
 # if LFS is ever re-introduced for *.ifc, they ensure Vercel still serves
 # the real file bytes for the in-browser playground rather than pointers.
-apps/viewer/public/samples/**/*.ifc -filter -diff -merge text
-apps/viewer/public/samples/**/*.IFC -filter -diff -merge text
+apps/viewer/public/samples/**/*.ifc -filter -diff -merge
+apps/viewer/public/samples/**/*.IFC -filter -diff -merge
+# Preserve IFC bytes for the validation oracle and STEP record offsets on Windows.
+*.ifc -text
+*.IFC -text
 *.laz binary
 # The vendored LandXML 1.2 XSD is kept byte for byte as published (CRLF and
 # all) so its SHA-256 still matches upstream; see the README beside it.

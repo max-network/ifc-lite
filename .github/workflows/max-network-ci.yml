@@ -37,25 +37,19 @@ jobs:
 
       - uses: ./.github/actions/max-network-setup
 
+      - name: Compare two clean validator generations
+        run: |
+          set -euo pipefail
+          out=packages/validate/src/generated
+          first="$(mktemp -d)/first"
+          mv "$out" "$first"
+          pnpm --filter @ifc-lite/validate generate
+          diff -qr "$first" "$out"
+
       # The api-surface and step-log-tables gates read built dist/.
       - name: Build every package
         id: build
         run: pnpm turbo build --filter='./packages/*'
-
-      # Regenerated from scratch, so a file the generator no longer writes shows as deleted.
-      - name: Regenerate the validators
-        run: |
-          rm -rf packages/validate/src/generated
-          pnpm --filter @ifc-lite/validate generate
-
-      - name: Check the validators are committed as generated
-        run: |
-          if [ -n "$(git status --porcelain -- packages/validate/src/generated)" ]; then
-            git status --short -- packages/validate/src/generated
-            git diff --stat -- packages/validate/src/generated
-            echo "::error::packages/validate/src/generated is stale. Run 'pnpm --filter @ifc-lite/validate generate' and commit the result."
-            exit 1
-          fi
 
       # Compiles every workspace package against the dist built above.
       - name: Check unused locals against the baseline
