@@ -8,7 +8,9 @@
  */
 
 import type { MeshData } from '@ifc-lite/geometry';
-import type { Drawing2D } from '../../src/types.js';
+import { makeEntityKey, type Drawing2D } from '../../src/types.js';
+import { parseDoorOperation } from '../../src/openings/operation-types.js';
+import { SYMBOLIZED_DOOR_OPERATIONS } from '../../src/symbols/opening-symbols.js';
 import type { FixtureStorey, PlanFixture } from './fixture.js';
 
 export interface PlanMetrics {
@@ -25,6 +27,7 @@ export interface PlanMetrics {
   nonFabricPolygons: number;
   doorsOnStorey: number;
   doorSymbols: number;
+  doorBodies: number;
   windowsOnStorey: number;
   windowSymbols: number;
   spacesOnCut: number;
@@ -101,6 +104,11 @@ export function measurePlan(
   const windows = placedOfType('ifcwindow');
   const symbolIds = (kind: string) => new Set((drawing.planSymbols ?? []).filter((s) => s.kind === kind).map((s) => s.entityId));
   const doorSymbols = symbolIds('door');
+  // Unsupported operations must retain cut geometry without an invented swing (#28).
+  const expectsSymbol = (id: number) => {
+    const operation = parseDoorOperation(fixture.openings.get(makeEntityKey(0, id))?.operationType);
+    return operation !== null && SYMBOLIZED_DOOR_OPERATIONS.has(operation);
+  };
   const windowSymbols = symbolIds('window');
 
   const spaces = placedOfType('ifcspace').filter((id) => {
@@ -125,7 +133,8 @@ export function measurePlan(
     typeLibraryItems,
     nonFabricPolygons: drawing.cutPolygons.filter((p) => NON_FABRIC.test(p.ifcType)).length,
     doorsOnStorey: doors.length,
-    doorSymbols: doors.filter((id) => doorSymbols.has(id)).length,
+    doorSymbols: doors.filter(id => expectsSymbol(id) && doorSymbols.has(id) && !cutIds.has(id)).length,
+    doorBodies: doors.filter(id => !expectsSymbol(id) && !doorSymbols.has(id) && cutIds.has(id)).length,
     windowsOnStorey: windows.length,
     windowSymbols: windows.filter((id) => windowSymbols.has(id)).length,
     spacesOnCut: spaces.length,

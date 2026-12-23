@@ -19,6 +19,7 @@ import { entityIdAttr, escapeXml, svgNum } from './xml-escape.js';
 import { createHatchingLayer } from './svg-hatch.js';
 import { createHatchPatternDefs } from './svg-hatch-patterns.js';
 import { createPlanLayers } from './plan/svg-plan-layers.js';
+import { createPlanSymbolLayer } from './svg-plan-symbols.js';
 import type { MaterialCategory } from './plan/material-hatch.js';
 import { applyDxfPlacement } from './dxf/convert.js';
 import { dxfTextLineOffset } from './dxf/text-layout.js';
@@ -156,6 +157,7 @@ export class SVGExporter {
     if (cutLines.length > 0) {
       svg += this.createLineLayer('cut-lines', cutLines, transform, 'Cut Lines');
     }
+    svg += createPlanSymbolLayer(drawing.planSymbols ?? [], transform);
     svg += createPlanLayers(drawing, transform, { paperScale: scale.factor, format: options.dimensionFormat });
 
     // Title block

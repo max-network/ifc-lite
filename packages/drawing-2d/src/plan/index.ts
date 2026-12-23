@@ -2,15 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-export { generateStoreyPlan, type StoreyPlanOptions } from './storey-plan.js';
-export { storeyCutElevation, DEFAULT_PLAN_CUT_HEIGHT, type StoreyCutFrame } from './storey-frame.js';
+export { generateStoreyPlan, buildOpeningSymbols, type OpeningSymbolOptions, type StoreyPlanOptions } from './storey-plan.js';
+export { storeyCutElevation, DEFAULT_PLAN_CUT_HEIGHT, type StoreyCutFrame } from '../storey-cut.js';
 export {
   selectDrawableMeshes,
   PLAN_ELEMENT_FILTER,
   PLAN_EXCLUDED_TYPES,
   type DrawingElementFilter,
 } from './element-filter.js';
-export { buildOpeningSymbols, isOpeningFillingType, type OpeningSymbolOptions } from './opening-symbols.js';
+export { isOpeningFillingType } from '../symbols/opening-symbols.js';
 export { buildSpaceAnnotations, type SpaceAnnotationOptions } from './space-annotations.js';
 export {
   classifyMaterialName,

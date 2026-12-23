@@ -63,7 +63,7 @@ export interface PlanSymbolOptions {
  * keeps its body. SWING_FIXED_LEFT/RIGHT are left out: the generator has no
  * fixed-panel symbol and would swing a leaf across the whole width.
  */
-const SYMBOLIZED_DOOR_OPERATIONS: ReadonlySet<DoorOperationType> = new Set<DoorOperationType>([
+export const SYMBOLIZED_DOOR_OPERATIONS: ReadonlySet<DoorOperationType> = new Set<DoorOperationType>([
   'SINGLE_SWING_LEFT', 'SINGLE_SWING_RIGHT', 'DOUBLE_SWING_LEFT', 'DOUBLE_SWING_RIGHT',
   'DOUBLE_DOOR_SINGLE_SWING', 'DOUBLE_DOOR_DOUBLE_SWING',
   'SLIDING_TO_LEFT', 'SLIDING_TO_RIGHT', 'DOUBLE_DOOR_SLIDING',
@@ -74,7 +74,7 @@ const DOOR_TYPES = new Set(['ifcdoor', 'ifcdoorstandardcase']);
 const WINDOW_TYPES = new Set(['ifcwindow', 'ifcwindowstandardcase']);
 
 /** Whether a mesh of this IFC type is drawn as a door or window symbol in a plan. */
-function isOpeningFillingType(ifcType: string | undefined): boolean {
+export function isOpeningFillingType(ifcType: string | undefined): boolean {
   const type = (ifcType ?? '').toLowerCase();
   return DOOR_TYPES.has(type) || WINDOW_TYPES.has(type);
 }
@@ -162,16 +162,18 @@ export async function generateWithPlanSymbols(
   config: SectionConfig,
   options: PlanSymbolOptions | undefined,
   generate: (meshes: MeshData[]) => Promise<Drawing2D>,
+  // Storey sheets restrict symbol candidates, while other storeys' bodies can still project.
+  candidates: readonly MeshData[] = meshes,
 ): Promise<Drawing2D> {
   const planned = config.plane.axis === 'y' && !config.plane.customPlane;
   const wantOpenings = planned && options?.openingSymbols === true;
   const wantArrows = isStairArrowPlane(config.plane) && options?.stairArrows === true;
   if (!wantOpenings && !wantArrows) return generate(meshes);
-  const openingSymbols = wantOpenings ? buildOpeningSymbols(meshes, config.plane, options?.openings) : [];
+  const openingSymbols = wantOpenings ? buildOpeningSymbols(candidates, config.plane, options?.openings) : [];
   // Door and window symbols replace their element's body; a stair arrow is drawn over it.
   const symbolized = new Set(openingSymbols.map((s) => makeEntityKey(s.modelIndex, s.entityId)));
   const drawing = await generate(symbolized.size === 0 ? meshes : meshes.filter((m) => !symbolized.has(makeEntityKey(m.modelIndex ?? 0, m.expressId))));
-  const arrows = wantArrows ? buildStairArrowSymbols(meshes, config.plane, drawnBoxes(drawing)) : [];
+  const arrows = wantArrows ? buildStairArrowSymbols(candidates, config.plane, drawnBoxes(drawing)) : [];
   const planSymbols = [...openingSymbols, ...arrows];
   let bounds = drawing.bounds;
   for (const symbol of planSymbols) for (const line of symbol.lines) bounds = boundsExtendLine(bounds, line);

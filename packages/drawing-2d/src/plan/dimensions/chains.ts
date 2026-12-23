@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import type { Drawing2D, DrawingPolygon, Point2D } from '../../types.js';
-import type { PlanSymbol } from '../../symbols/opening-symbols.js';
+import { makeEntityKey, type Drawing2D, type DrawingPolygon, type EntityKey, type Point2D } from '../../types.js';
+import { isOpeningFillingType, type PlanSymbol } from '../../symbols/opening-symbols.js';
 import {
   DIMENSION_PAPER_MM,
   dimensionTextWidthMm,
@@ -216,6 +216,17 @@ export function buildPlanDimensions(drawing: Pick<Drawing2D, 'cutPolygons' | 'pl
     .filter((symbol) => symbol.kind === 'door' || symbol.kind === 'window')
     .map((symbol) => symbol.lines.flatMap((line) => [frame.toLocal(line.start), frame.toLocal(line.end)]))
     .filter((points) => points.length > 0);
+  // An unsupported door keeps its body. Use the whole opening's span, not a
+  // separate pair of jambs for every cut piece of the lining and panels (#28).
+  const bodies = new Map<EntityKey, Point2D[]>();
+  for (const cut of drawing.cutPolygons) {
+    if (!isOpeningFillingType(cut.ifcType) || !cut.polygon.outer.length) continue;
+    const key = makeEntityKey(cut.modelIndex, cut.entityId);
+    const points = bodies.get(key) ?? [];
+    for (const point of cut.polygon.outer) points.push(frame.toLocal(point));
+    bodies.set(key, points);
+  }
+  for (const body of bodies.values()) fillings.push(body);
   const chains = exteriorChains(local.map((p) => p[0]), fillings, options.grids ?? [], kinds, options.sides ?? SIDES, options, ctx);
   if (kinds.has('interior')) {
     const outlines = new Map<number, LocalSegment[]>();

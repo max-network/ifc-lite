@@ -12,9 +12,11 @@ import type { MeshData } from '@ifc-lite/geometry';
 import { boxTriangles, placeWorldFrame, asMeshData } from '@ifc-lite/world-frame-fixtures';
 import { generateFloorPlan, Drawing2DGenerator, createSectionConfig } from '../drawing-generator.js';
 import { exportToSVG } from '../svg-exporter.js';
+import { exportToDXF } from '../dxf-exporter.js';
 import { makeEntityKey, type DoorSwingParameters, type Drawing2D, type DrawingPolygon } from '../types.js';
 import {
   PLAN_ELEMENT_FILTER,
+  buildOpeningSymbols,
   MATERIAL_HATCH_PATTERNS,
   MEMBRANE_HATCH_PATTERN,
   classifyMaterialName,
@@ -154,7 +156,11 @@ describe('goal 2: only drawable building elements reach the drawing', () => {
     expect(label?.text).toBe('Living');
     expect(label?.position.x).toBeCloseTo(2, 5);
     expect(label?.position.y).toBeCloseTo(2, 5);
-    expect(exportToSVG(drawing)).toContain('>Living</text>');
+    const svg = exportToSVG(drawing);
+    expect(svg).toContain('>Living</text>');
+    expect(svg).toContain('id="plan-rooms"');
+    expect(svg).not.toContain('id="plan-symbols"');
+    expect(exportToDXF(drawing)).toContain('IFC-ROOMS');
   });
 });
 
@@ -218,10 +224,29 @@ describe('goal 4: doors and windows draw as plan symbols', () => {
     const drawing = await generateStoreyPlan([host, ...door(20, [1, 0, 0], 1.0)], {
       storeyElevation: 0,
       generator: fast,
-      openings: new Map([[makeEntityKey(0, 20), { width: 0.885 }]]),
+      openings: new Map([[makeEntityKey(0, 20), { operationType: 'SINGLE_SWING_LEFT', width: 0.885 }]]),
     });
     const params = drawing.planSymbols?.find((s) => s.entityId === 20)?.symbol?.parameters as DoorSwingParameters;
     expect(params.width).toBeCloseTo(0.885, 6);
+  });
+
+  it('only replaces supported operations on the selected storey and cut (#28)', async () => {
+    const meshes = [host, ...door(20, [1, 0, 0]), ...door(21, [2, 0, 0]), ...door(22, [3, 0, 0]),
+      ...door(23, [4, 0, 0]), box(24, 'IfcWindow', [5, 0.2, -0.1], [6, 1, 0])];
+    const openings = new Map([
+      [makeEntityKey(0, 20), { operationType: 'SLIDING_TO_LEFT' }],
+      [makeEntityKey(0, 21), { operationType: 'ROLLINGUP' }],
+      [makeEntityKey(0, 23), { operationType: 'SINGLE_SWING_RIGHT' }],
+    ]);
+    const storeyElements = new Set([20, 21, 22, 24]);
+    const drawing = await generateStoreyPlan(meshes, { storeyElevation: 0, generator: fast, storeyElements, openings });
+    expect(drawing.planSymbols?.map(s => s.entityId)).toEqual([20]);
+    expect(polygonsOf(drawing, 20)).toEqual([]);
+    for (const id of [21, 22, 23]) expect(polygonsOf(drawing, id).length).toBeGreaterThan(0);
+    expect(drawing.lines.some(l => l.entityId === 24 && l.category === 'projection')).toBe(true);
+    expect(exportToSVG(drawing).match(/id="plan-symbols"/g)).toHaveLength(1);
+    const plane = createSectionConfig('y', 3).plane;
+    expect(buildOpeningSymbols(meshes, { plane, cutY: 1.2, storeyElements, openings })).toEqual(drawing.planSymbols);
   });
 
   it('draws a window symbol in each window opening on the cut', async () => {
